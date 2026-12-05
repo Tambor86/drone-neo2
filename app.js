@@ -490,23 +490,60 @@
     return /^\s*\d+\s*$/.test(String(v)) && n >= 1 && n <= 24999 ? n : null;
   }
 
+  // Deux listes : marque, puis modèle de cette marque. « Autre drone… » est dans la liste des marques.
+  function brandOf(x) {
+    var b = typeof x.brand === 'string' ? x.brand.trim() : '';
+    return b && b !== 'other' ? b : 'Autres marques';
+  }
+
   function buildSelect() {
-    var sel = $('drone-select');
-    sel.innerHTML = '';
-    var groups = {}, order = [];
+    var bs = $('brand-select');
+    bs.innerHTML = '';
+    var seen = {};
     catalog.forEach(function (x) {
-      var b = x.brand || 'Autres marques';
-      if (!groups[b]) { groups[b] = document.createElement('optgroup'); groups[b].label = b; order.push(b); }
+      var b = brandOf(x);
+      if (seen[b]) return;
+      seen[b] = true;
       var o = document.createElement('option');
-      o.value = x.id;
-      o.textContent = x.name + ' (' + (x.cls === 'none' ? 'sans classe' : x.cls) + ', ' + x.mass_g + ' g)';
-      groups[b].appendChild(o);
+      o.value = b;
+      o.textContent = b;
+      bs.appendChild(o);
     });
-    order.forEach(function (b) { sel.appendChild(groups[b]); });
     var other = document.createElement('option');
     other.value = 'other';
     other.textContent = 'Autre drone…';
-    sel.appendChild(other);
+    bs.appendChild(other);
+  }
+
+  // Remplit la liste des modèles pour la marque choisie (ou la seule valeur 'other')
+  function buildModels(brand) {
+    var sel = $('drone-select');
+    sel.innerHTML = '';
+    var isOther = brand === 'other';
+    $('model-field').hidden = isOther;
+    if (isOther) {
+      var o = document.createElement('option');
+      o.value = 'other';
+      o.textContent = 'Autre drone…';
+      sel.appendChild(o);
+      return;
+    }
+    catalog.forEach(function (x) {
+      if (brandOf(x) !== brand) return;
+      var o = document.createElement('option');
+      o.value = x.id;
+      o.textContent = x.name + ' (' + (x.cls === 'none' ? 'sans classe' : x.cls) + ', ' + x.mass_g + ' g)';
+      sel.appendChild(o);
+    });
+  }
+
+  // Positionne les deux listes sur un drone donné (id du catalogue ou 'other')
+  function selectDrone(id) {
+    var d = id === 'other' ? null : findDrone(id);
+    var brand = d ? brandOf(d) : 'other';
+    $('brand-select').value = brand;
+    buildModels(brand);
+    $('drone-select').value = d ? d.id : 'other';
   }
 
   function renderProfile() {
@@ -557,25 +594,34 @@
 
   function restoreChoice() {
     var c = readChoice();
-    var sel = $('drone-select');
-    sel.value = DEFAULT_DRONE.id;
+    var id = DEFAULT_DRONE.id;
     if (c && c.id === 'other' && CLASSES.indexOf(c.cls) >= 0 && validMass(c.mass_g) !== null) {
-      sel.value = 'other';
+      id = 'other';
       $('other-class').value = c.cls;
       $('other-mass').value = String(c.mass_g);
     } else if (c && c.id && findDrone(c.id)) {
-      sel.value = c.id;
+      id = c.id;
     }
+    selectDrone(id);
     applyChoice(false);
   }
 
-  function onDroneChange() {
-    if (this && this.id === 'drone-select' && this.value === 'other' && !$('other-mass').value) {
-      $('other-class').value = 'none';  // masse laissée vide : à saisir
-    }
+  function droneChanged() {
     applyChoice(true);  // saisie invalide : profil invalide (gris), jamais l'ancien profil
     if (!busy) reevaluate();  // sinon run() réévaluera à la fin
   }
+
+  // Changement de marque : premier modèle de la marque, ou formulaire « Autre drone »
+  function onBrandChange() {
+    var brand = $('brand-select').value;
+    buildModels(brand);
+    if (brand === 'other' && !$('other-mass').value) {
+      $('other-class').value = 'none';  // masse laissée vide : à saisir
+    }
+    droneChanged();
+  }
+
+  function onDroneChange() { droneChanged(); }
 
   // Nouveau verdict pour le drone choisi, sans requête si les données suffisent
   function reevaluate() {
@@ -748,6 +794,7 @@
     catalog = loadCatalog();
     buildSelect();
     restoreChoice();
+    $('brand-select').addEventListener('change', onBrandChange);
     $('drone-select').addEventListener('change', onDroneChange);
     $('other-class').addEventListener('change', onDroneChange);
     $('other-mass').addEventListener('change', onDroneChange);

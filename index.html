@@ -17,11 +17,21 @@
     <h1>Puis-je voler ici ?</h1>
     <p class="sub" id="sub" aria-live="polite">DJI Neo 2 · classe C0 · 151 g · catégorie Ouverte A1 · France</p>
     <div class="drone-pick">
-      <label for="drone-select">Votre drone</label>
-      <select id="drone-select" aria-describedby="sub">
-        <optgroup label="DJI"><option value="dji-neo-2">Neo 2 (C0, 151 g)</option></optgroup>
-        <option value="other">Autre drone…</option>
-      </select>
+      <div class="pick-row" role="group" aria-label="Votre drone">
+        <div class="pick-field">
+          <label for="brand-select">Marque</label>
+          <select id="brand-select" aria-describedby="sub">
+            <option value="DJI">DJI</option>
+            <option value="other">Autre drone…</option>
+          </select>
+        </div>
+        <div class="pick-field" id="model-field">
+          <label for="drone-select">Modèle</label>
+          <select id="drone-select" aria-describedby="sub">
+            <option value="dji-neo-2">Neo 2 (C0, 151 g)</option>
+          </select>
+        </div>
+      </div>
       <div id="other-fields" class="other-fields" hidden>
         <div class="of-field">
           <label for="other-class">Classe</label>
