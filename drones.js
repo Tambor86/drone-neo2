@@ -52,6 +52,9 @@ window.DRONES = [
   { id: 'fimi-x8-mini-v2-plus', brand: 'FIMI', name: 'X8 Mini V2 (batterie Plus)', mass_g: 266, cls: 'none', note: 'classe non confirmée ; plus de 250 g' },
   { id: 'fimi-x8-pro-2025', brand: 'FIMI', name: 'X8 Pro 2025', mass_g: 760, cls: 'none', note: 'classe non confirmée ; batterie standard' },
   { id: 'fimi-x8-pro-2025-plus', brand: 'FIMI', name: 'X8 Pro 2025 (batterie Plus)', mass_g: 832, cls: 'none', note: 'classe non confirmée' },
+  { id: 'fimi-x8-se', brand: 'FIMI', name: 'X8 SE', mass_g: 790, cls: 'none', note: 'Pas de marquage de classe UE ; premier modèle (2018)' },
+  { id: 'fimi-x8-se-2020', brand: 'FIMI', name: 'X8 SE 2020', mass_g: 765, cls: 'none', note: 'Pas de marquage de classe UE' },
+  { id: 'fimi-x8-se-2022', brand: 'FIMI', name: 'X8 SE 2022', mass_g: 768, cls: 'none', note: 'Pas de marquage de classe UE ; première version (V1)' },
   { id: 'fimi-x8-se-2022-v2', brand: 'FIMI', name: 'X8 SE 2022 V2', mass_g: 768, cls: 'none', note: 'classe non confirmée' },
 
   { id: 'holy-stone-hs175d', brand: 'Holy Stone', name: 'HS175D', mass_g: 215, cls: 'none', note: 'classe non confirmée' },
