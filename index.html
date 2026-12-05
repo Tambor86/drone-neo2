@@ -3,8 +3,8 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-  <title>Neo 2 — Puis-je voler ici ?</title>
-  <meta name="description" content="Vérifie si un DJI Neo 2 (classe C0) peut voler à votre position, d'après la carte DGAC/IGN des restrictions pour drones de loisir.">
+  <title>Puis-je voler ici ? — drones de loisir</title>
+  <meta name="description" content="Vérifie si votre drone de loisir (catégorie Ouverte, classes C0 à C4) peut voler à votre position, d'après la carte DGAC/IGN des restrictions pour drones.">
   <meta name="theme-color" content="#0b2545">
   <link rel="manifest" href="manifest.webmanifest">
   <link rel="icon" href="icon.svg" type="image/svg+xml">
@@ -14,8 +14,33 @@
 </head>
 <body>
   <header class="top">
-    <h1>Neo 2 : puis-je voler ici ?</h1>
-    <p class="sub">DJI Neo 2 · classe C0 · catégorie Ouverte A1 · France</p>
+    <h1>Puis-je voler ici ?</h1>
+    <p class="sub" id="sub" aria-live="polite">DJI Neo 2 · classe C0 · 151 g · catégorie Ouverte A1 · France</p>
+    <div class="drone-pick">
+      <label for="drone-select">Votre drone</label>
+      <select id="drone-select" aria-describedby="sub">
+        <optgroup label="DJI"><option value="dji-neo-2">Neo 2 (C0, 151 g)</option></optgroup>
+        <option value="other">Autre drone…</option>
+      </select>
+      <div id="other-fields" class="other-fields" hidden>
+        <div class="of-field">
+          <label for="other-class">Classe</label>
+          <select id="other-class">
+            <option value="C0">C0</option>
+            <option value="C1">C1</option>
+            <option value="C2">C2</option>
+            <option value="C3">C3</option>
+            <option value="C4">C4</option>
+            <option value="none">Sans marquage de classe</option>
+          </select>
+        </div>
+        <div class="of-field">
+          <label for="other-mass">Masse (g)</label>
+          <input id="other-mass" type="number" inputmode="numeric" min="1" max="24999" step="1" aria-describedby="other-error">
+        </div>
+        <p id="other-error" class="other-error" role="alert"></p>
+      </div>
+    </div>
   </header>
 
   <p class="disclaimer" role="note">
@@ -61,19 +86,8 @@
     </section>
 
     <section class="card">
-      <h2>Règles toujours applicables au Neo 2</h2>
-      <ul class="rules">
-        <li><strong>Hauteur max 120 m</strong> au-dessus du sol, même hors zone (moins si la carte l'indique).</li>
-        <li><strong>Classe C0</strong> (151 g, 160 g avec l'émetteur-récepteur numérique) : catégorie Ouverte, sous-catégorie <strong>A1</strong>.</li>
-        <li><strong>Survol de personnes toléré, jamais de rassemblement</strong> (foule, marché, concert, plage bondée…).</li>
-        <li><strong>Enregistrement exploitant obligatoire</strong> (caméra) sur AlphaTango ; numéro d'exploitant collé sur le drone, lisible.</li>
-        <li><strong>Formation : à vérifier.</strong> Service-Public la dit non obligatoire pour un C0, la page DGAC exige l'examen A1/A3 en ligne (gratuit, sur AlphaTango) : passez-le par sécurité.</li>
-        <li><strong>Âge : 14 ans minimum</strong> (DGAC, Service-Public). Service-Public cite une exception si l'on est accompagné d'un télépilote de 16 ans ou plus : à vérifier.</li>
-        <li><strong>Toujours à vue</strong>, sans jumelles ni uniquement l'écran ; pas de pilotage depuis un véhicule en mouvement.</li>
-        <li><strong>Pas de vol de nuit</strong>, même avec des feux (dérogation préfectorale seulement, demandée 30 jours avant).</li>
-        <li><strong>Espace public en agglomération : interdit.</strong> Dans votre jardin (espace privé, sans public), possible avec l'accord du propriétaire, à hauteur et vitesse adaptées, sauf à proximité d'un aérodrome ou héliport : vérifiez sur Géoportail.</li>
-        <li><strong>Vie privée</strong> : prévenir les personnes filmées ; pas de diffusion d'images identifiantes sans accord.</li>
-      </ul>
+      <h2>Règles pour votre drone</h2>
+      <ul class="rules" id="rules-list"></ul>
     </section>
 
     <section class="card warn-card">
@@ -98,7 +112,7 @@
         <li><a href="https://www.ecologie.gouv.fr/politiques-publiques/exploitation-drones-categorie-ouverte" target="_blank" rel="noopener">DGAC : exploitation en catégorie Ouverte</a></li>
         <li><a href="https://www.service-public.gouv.fr/particuliers/vosdroits/F35675" target="_blank" rel="noopener">Service-Public : règles de pilotage d'un drone</a></li>
         <li><a href="https://alphatango.aviation-civile.gouv.fr/" target="_blank" rel="noopener">AlphaTango : enregistrement exploitant et formation</a></li>
-        <li><a href="https://www.dji.com/fr/neo-2/specs" target="_blank" rel="noopener">DJI : caractéristiques du Neo 2</a></li>
+        <li><a id="link-dji" href="https://www.dji.com/fr/neo-2/specs" target="_blank" rel="noopener">DJI : caractéristiques du Neo 2</a></li>
       </ul>
       <p class="small">Données : « Restrictions UAS catégorie Ouverte et Aéromodélisme », DGAC / IGN, service WFS data.geopf.fr.
         La carte ne couvre pas les interdictions temporaires et n'engage pas la responsabilité de ses producteurs.</p>
@@ -107,6 +121,7 @@
 
   <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"
           integrity="sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo=" crossorigin=""></script>
+  <script src="drones.js"></script>
   <script src="app.js"></script>
 </body>
 </html>

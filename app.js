@@ -1,4 +1,4 @@
-/* Neo 2 : puis-je voler ici ?
+/* Puis-je voler ici ? (drones de loisir, catégorie Ouverte, France)
  * Interroge le WFS de la Géoplateforme IGN (data.geopf.fr) :
  *  - couche TRANSPORTS.DRONES.RESTRICTIONS:carte_restriction_drones_lf (DGAC/IGN)
  *  - couche ADMINEXPRESS-COG.LATEST:commune (pour savoir si le point est en France)
@@ -55,6 +55,7 @@
   // Cercle approché (24 côtés) en ordre lat lon
   function circleWkt(lat, lon, radiusM) {
     var pts = [], n = 24;
+    radiusM = radiusM / Math.cos(Math.PI / n);  // polygone circonscrit : couvre tout le cercle
     var dLat = radiusM / 111320, dLon = radiusM / (111320 * Math.cos(lat * Math.PI / 180));
     for (var i = 0; i < n; i++) {
       var a = 2 * Math.PI * i / n;
@@ -126,12 +127,104 @@
     return best;
   }
 
-  // 9. Mise en forme des remarques : pas de double point, mention « ne concerne pas le Neo 2 »
-  function fmtRemark(rem) {
+  /* ---------- Profil réglementaire du drone ---------- */
+
+  var CLASSES = ['C0', 'C1', 'C2', 'C3', 'C4', 'none'];
+  var DEFAULT_DRONE = { id: 'dji-neo-2', brand: 'DJI', name: 'Neo 2', mass_g: 151, cls: 'C0',
+    note: '160 g avec l’émetteur-récepteur numérique' };
+  var A3_DIST = 150;            // m : distance aux zones habitées en A3
+  var CLASS_CAP = { C0: 250, C1: 900, C2: 4000, C3: 25000, C4: 25000 };  // masse max (exclue) par classe
+
+  // Règles : liste de segments (chaîne = texte, { b: '…' } = gras)
+  function profile(drone) {
+    drone = drone || DEFAULT_DRONE;
+    var cls = CLASSES.indexOf(drone.cls) >= 0 ? drone.cls : 'none';
+    var mass = Math.round(Number(drone.mass_g)) || 0;
+    var label0 = drone.id === 'other' ? 'Autre drone' : (((drone.brand ? drone.brand + ' ' : '') + (drone.name || '')).trim() || 'Drone');
+    if (!(mass >= 1)) {
+      // Saisie « Autre drone » incomplète : aucun verdict possible
+      return { id: drone.id, label: label0, cls: cls, mass: 0, sub: null, open: false, invalid: true, notif900: false,
+        minRadius: 0, mismatch: null, subtitle: label0 + ' · masse à saisir · France',
+        rules: [[{ b: 'Saisissez la masse du drone' }, ' (en grammes) pour afficher les règles applicables.']] };
+    }
+    // Masse au-delà du plafond de la classe : traité comme sans marquage de classe
+    var mismatch = null;
+    if (cls !== 'none' && mass >= CLASS_CAP[cls]) { mismatch = cls; cls = 'none'; }
+    var sub;
+    if (mass >= 25000) sub = null;
+    else if (cls === 'C0' || cls === 'C1') sub = 'A1';
+    else if (cls === 'C2') sub = 'A2';
+    else if (cls === 'C3' || cls === 'C4') sub = 'A3';
+    else sub = mass < 250 ? 'A1' : 'A3';
+    var label = label0;
+    var mismatchTxt = mismatch ? 'masse incompatible avec la classe ' + mismatch + ' : traité comme sans classe' : '';
+    var clsTxt = cls === 'none' ? 'sans marquage de classe' : 'classe ' + cls;
+    var p = { id: drone.id, label: label, cls: cls, mass: mass, sub: sub, open: sub !== null, mismatch: mismatch,
+      notif900: mass > 900, minRadius: sub === 'A3' ? A3_DIST : 0,
+      subtitle: label + ' · ' + clsTxt + (mismatch ? ' (' + mismatchTxt + ')' : '') + ' · ' + mass + ' g · ' +
+        (sub ? 'catégorie Ouverte ' + sub : 'hors catégorie Ouverte') + ' · France' };
+    var R = [];
+    if (mismatch) R.push([{ b: 'Masse incompatible avec la classe ' + mismatch }, ' (plafond ' + CLASS_CAP[mismatch] + ' g) : traité comme sans classe.']);
+    if (!p.open) {
+      R.push([{ b: 'Catégorie Spécifique' }, ' : un drone de 25 kg ou plus ne relève pas de la catégorie Ouverte (déclaration ou autorisation DGAC). Cette app ne couvre pas ce cas.']);
+      R.push([{ b: 'Vie privée' }, ' : prévenir les personnes filmées ; pas de diffusion d\'images identifiantes sans accord.']);
+      p.rules = R;
+      return p;
+    }
+    var legacySmall = cls === 'C0' || (cls === 'none' && mass < 250);
+    R.push([{ b: 'Hauteur max 120 m' }, ' au-dessus du sol, même hors zone (moins si la carte l\'indique).']);
+    R.push([{ b: cls === 'none' ? 'Sans marquage de classe' : 'Classe ' + cls },
+      ' (' + mass + ' g' + (drone.note ? ', ' + drone.note : '') + ') : catégorie Ouverte, sous-catégorie ', { b: sub }, '.']);
+    if (sub === 'A1' && legacySmall) {
+      R.push([{ b: 'Survol de personnes toléré, jamais de rassemblement' }, ' (foule, marché, concert, plage bondée…).']);
+    } else if (sub === 'A1') {
+      R.push([{ b: 'Éviter tout survol de personnes non impliquées, jamais de rassemblement' }, ' (foule, marché, concert, plage bondée…).']);
+    } else if (sub === 'A2') {
+      R.push([{ b: '30 m des personnes non impliquées' }, ' (5 m en mode basse vitesse) ; jamais de survol de rassemblement.']);
+    } else {
+      R.push([{ b: 'Aucune personne non impliquée dans la zone' }, ' et ', { b: '150 m de toute zone résidentielle, commerciale, industrielle ou de loisirs' }, '.']);
+    }
+    if (mass >= 250) {
+      R.push([{ b: 'Enregistrement exploitant obligatoire' }, ' (drone de 250 g ou plus) sur AlphaTango ; numéro d\'exploitant collé sur le drone, lisible.']);
+    } else {
+      R.push([{ b: 'Enregistrement exploitant obligatoire' }, ' (caméra) sur AlphaTango ; numéro d\'exploitant collé sur le drone, lisible.']);
+    }
+    if (mass >= 800) {
+      R.push([{ b: 'Enregistrement de l\'aéronef' }, ' sur AlphaTango et ', { b: 'signalement électronique' }, ' obligatoires (800 g ou plus)' +
+        (cls === 'C1' || cls === 'C2' || cls === 'C3' ? ' : Remote ID intégré au drone, à activer.' : ' : dispositif de signalement à installer et enregistrer.')]);
+    }
+    if (legacySmall) {
+      R.push([{ b: 'Formation : à vérifier.' }, ' Service-Public la dit non obligatoire pour un C0, la page DGAC exige l\'examen A1/A3 en ligne (gratuit, sur AlphaTango) : passez-le par sécurité.']);
+    } else if (cls === 'C2') {
+      R.push([{ b: 'Formation : A1/A3 + brevet d\'aptitude A2' }, ' (examen en ligne A1/A3, puis examen A2 en centre DGAC).']);
+    } else {
+      R.push([{ b: 'Formation et examen A1/A3 en ligne obligatoires' }, ' (AlphaTango, gratuit).']);
+    }
+    R.push([{ b: 'Âge : 14 ans minimum' }, ' (DGAC, Service-Public). Service-Public cite une exception si l\'on est accompagné d\'un télépilote de 16 ans ou plus : à vérifier.']);
+    R.push([{ b: 'Toujours à vue' }, ', sans jumelles ni uniquement l\'écran ; pas de pilotage depuis un véhicule en mouvement.']);
+    R.push([{ b: 'Pas de vol de nuit' }, ', même avec des feux (dérogation préfectorale seulement, demandée 30 jours avant).']);
+    R.push([{ b: 'Espace public en agglomération : interdit.' }, ' Dans votre jardin (espace privé, sans public), possible avec l\'accord du propriétaire, à hauteur et vitesse adaptées, sauf à proximité d\'un aérodrome ou héliport : vérifiez sur Géoportail.']);
+    R.push([{ b: 'Vie privée' }, ' : prévenir les personnes filmées ; pas de diffusion d\'images identifiantes sans accord.']);
+    p.rules = R;
+    return p;
+  }
+  var DEFAULT_PROFILE = profile(DEFAULT_DRONE);
+
+  // Rayon de la requête « autour » : précision GPS bornée ; en A3, précision + 150 m (plafonné)
+  function searchRadius(input, prof) {
+    var r = Math.round(Math.min(MAX_RADIUS, Math.max(MIN_RADIUS, input.accuracy || 0)));
+    var a3 = (prof || DEFAULT_PROFILE).minRadius;
+    if (a3) r = Math.round(Math.min(MAX_RADIUS, (input.accuracy || 0) + a3));
+    return r;
+  }
+
+  // 9. Mise en forme des remarques : pas de double point, mention de la règle > 900 g
+  function fmtRemark(rem, prof) {
+    var concerned = (prof || DEFAULT_PROFILE).notif900;
     return (rem || '').split(/\n+/).map(function (t) {
       t = t.trim();
       if (!t) return '';
-      if (/900\s*g/i.test(t)) t = '(ne concerne pas le Neo 2) ' + t;
+      if (/900\s*g/i.test(t)) t = (concerned ? '(concerne ce drone) ' : '(ne concerne pas ce drone) ') + t;
       return /[.!?…]$/.test(t) ? t : t + '.';
     }).filter(Boolean).join(' ');
   }
@@ -145,10 +238,23 @@
 
   /* ---------- Verdict ---------- */
   // input : { lat, lon, accuracy (m ou null), mode: 'gps'|'map' }
-  // data  : { zonesAt, zonesAround, commune, errors: {at, around, commune} }
-  function computeVerdict(input, data) {
+  // data  : { zonesAt, zonesAround, commune, errors: {at, around, commune}, radius, witness }
+  // prof  : profil réglementaire du drone (NeoCheck.profile), Neo 2 par défaut
+  function computeVerdict(input, data, prof) {
+    prof = prof || DEFAULT_PROFILE;
     var w = [];  // avertissements
     var radius = data.radius;
+
+    if (prof.invalid) {
+      return { color: 'grey', title: 'Saisissez la masse du drone',
+        detail: 'Choisissez « Autre drone… » avec une classe et une masse en grammes (1 à 24 999), ou un drone de la liste.',
+        warnings: w };
+    }
+    if (!prof.open) {
+      return { color: 'grey', title: 'Catégorie Spécifique, hors périmètre',
+        detail: 'Un drone de 25 kg ou plus ne relève pas de la catégorie Ouverte : cette app ne peut pas conclure. Consultez la DGAC.',
+        warnings: w };
+    }
 
     if (data.errors.at) {
       return { color: 'grey', title: 'Impossible de vérifier',
@@ -156,11 +262,13 @@
         warnings: w };
     }
 
+    var a3 = prof.sub === 'A3';
     var at = (data.zonesAt || []).map(parseZone);
     var around = data.zonesAround ? data.zonesAround.map(parseZone) : null;
     var zAt = mostRestrictive(at);
     var zNear = around ? mostRestrictive(around) : null;
     var notif = at.some(function (z) { return z.kind === 'notif900'; });
+    var notifRemark = at.some(function (z) { return z.kind !== 'notif900' && /900\s*g/i.test(z.remark); });
 
     if (!zAt && !notif) {
       // Aucune zone au point : vert seulement si on est sûr d'être en France
@@ -180,10 +288,16 @@
         detail: 'Position trop imprécise (' + accTxt + ') pour conclure. Sortez à découvert et réessayez, ou choisissez le point sur la carte.',
         warnings: w };
     }
+    if (a3 && input.accuracy != null && input.accuracy + A3_DIST > MAX_RADIUS) {
+      return { color: 'grey', title: 'Impossible de vérifier',
+        detail: 'Position trop imprécise (' + accTxt + ') pour contrôler les 150 m exigés en A3. Sortez à découvert et réessayez, ou choisissez le point sur la carte.',
+        warnings: w };
+    }
     var badAcc = input.accuracy != null && input.accuracy > BAD_ACCURACY;
     if (badAcc) w.push('Précision GPS insuffisante (' + accTxt + ') : sortez à découvert et réessayez.');
     if (data.errors.around) w.push('Contrôle des zones voisines impossible (' + data.errors.around + ').');
-    if (notif) w.push('(ne concerne pas le Neo 2) Zone « notification » : drones de plus de 900 g uniquement.');
+    if (notif && !prof.notif900) w.push('(ne concerne pas ce drone) Zone « notification » : drones de plus de 900 g uniquement.');
+    if ((notif || notifRemark) && prof.notif900) w.push('Zone « notification » : démarche préalable obligatoire pour ce drone (plus de 900 g), voir la remarque.');
 
     var nearMsg = null;
     if (zNear) {
@@ -194,12 +308,24 @@
     }
 
     // ROUGE
-    if (zAt && zAt.kind === 'forbidden') {
+    if (zAt && zAt.kind === 'forbidden' && !(a3 && zAt.agglo)) {
       var det = zAt.agglo
         ? 'Espace public en agglomération. Un vol dans un espace privé (jardin), sans public, avec l\'accord du propriétaire, peut être possible, sauf à proximité d\'un aérodrome ou héliport : vérifiez sur Géoportail.'
         : 'Zone interdite aux drones de loisir (aérodrome, site sensible…).';
-      if (zAt.remark && !zAt.agglo) det += ' ' + fmtRemark(zAt.remark);
+      if (zAt.remark && !zAt.agglo) det += ' ' + fmtRemark(zAt.remark, prof);
       return { color: 'red', title: 'Vol interdit', detail: det, warnings: w };
+    }
+    // ROUGE A3 : agglomération au point ou dans le rayon (au moins 150 m)
+    if (a3) {
+      var agglo = (zAt && zAt.kind === 'forbidden' && zAt.agglo) ||
+        (around || []).some(function (z) { return z.kind === 'forbidden' && z.agglo; });
+      if (agglo) {
+        return { color: 'red', title: 'Vol interdit',
+          detail: 'A3 : à moins de ' + A3_DIST + ' m d\'une agglomération' +
+            (input.accuracy ? ' (150 m + précision GPS ' + accTxt + ', soit ' + radius + ' m contrôlés)' : '') +
+            '. En sous-catégorie A3, restez à 150 m de toute zone résidentielle, commerciale, industrielle ou de loisirs.',
+          warnings: w };
+      }
     }
 
     // Restriction non reconnue
@@ -211,11 +337,12 @@
     // ORANGE : hauteur limitée
     if (zAt && zAt.kind === 'height') {
       var d2 = 'Restez sous ' + zAt.h + ' m de hauteur.';
-      if (zAt.remark) d2 += ' ' + fmtRemark(zAt.remark);
+      if (zAt.remark) d2 += ' ' + fmtRemark(zAt.remark, prof);
       var doubt = nearMsg || badAcc || data.errors.around;
       if (nearMsg) d2 = 'Limite ici : ' + zAt.h + ' m. ' + nearMsg;
       else if (badAcc) d2 = 'Limite ici : ' + zAt.h + ' m, mais la position est imprécise (' + accTxt + ').';
       else if (data.errors.around) d2 = 'Limite ici : ' + zAt.h + ' m, mais les alentours n\'ont pas pu être contrôlés.';
+      if (a3) d2 += ' A3 : restez aussi à 150 m de toute habitation, commerce, industrie ou zone de loisirs.';
       return { color: 'orange',
         title: doubt ? 'Vérifications nécessaires' : 'Autorisé avec limite de hauteur : ' + zAt.h + ' m',
         detail: d2, warnings: w };
@@ -234,11 +361,23 @@
       return { color: 'orange', title: 'Vérifications nécessaires',
         detail: 'Aucune zone au point, mais les alentours n\'ont pas pu être contrôlés.', warnings: w };
     }
-    // 6. Pas de vert sans contrôle de cohérence réussi
+    // Zone « notification » et drone de plus de 900 g
+    if (notif && prof.notif900 && !a3) {
+      var rem = at.filter(function (z) { return z.kind === 'notif900'; }).map(function (z) { return fmtRemark(z.remark, prof); }).join(' ');
+      return { color: 'orange', title: 'Zone de notification',
+        detail: 'Démarche préalable pour les drones de plus de 900 g, voir la remarque. ' + rem, warnings: w };
+    }
+    // 6. Pas de vert (ni de « meilleur cas » A3) sans contrôle de cohérence réussi
     if (data.witness !== 'ok') {
       return { color: 'grey', title: 'Impossible de vérifier', pendingWitness: data.witness === undefined,
         detail: 'Le service a répondu « aucune zone », mais son contrôle de cohérence a échoué' +
           (data.witness ? ' (' + data.witness + ')' : '') + '. Vérifiez sur Géoportail.', warnings: w };
+    }
+    // A3 : jamais de vert
+    if (a3) {
+      return { color: 'orange', title: 'Vérifications nécessaires',
+        detail: 'Possible en A3 seulement à 150 m de toute habitation, commerce, industrie ou zone de loisirs — à vérifier sur place (la carte ne montre pas les maisons isolées). Aucune zone de la carte ici ni dans un rayon de ' + radius + ' m.',
+        warnings: w };
     }
     return { color: 'green', title: 'Vol autorisé jusqu\'à ' + MAX_H + ' m',
       detail: 'Aucune restriction permanente ici ni dans un rayon de ' + radius + ' m. Respectez les règles ci-dessous.',
@@ -252,13 +391,23 @@
     return e.message || String(e);
   }
 
+  // Calcule le verdict sur des données déjà obtenues ; interroge le point témoin si nécessaire
+  function evaluate(input, data, prof) {
+    var v = computeVerdict(input, data, prof);
+    if (!v.pendingWitness) return Promise.resolve({ verdict: v, data: data });
+    return queryWitness().then(function (ok) { data.witness = ok; }, function (e) { data.witness = errText(e); })
+      .then(function () { return { verdict: computeVerdict(input, data, prof), data: data }; });
+  }
+
   // Vérification complète d'un point (exposée pour les tests)
-  function check(input) {
-    var radius = Math.round(Math.min(MAX_RADIUS, Math.max(MIN_RADIUS, input.accuracy || 0)));
+  function check(input, prof) {
+    prof = prof || DEFAULT_PROFILE;
+    var radius = searchRadius(input, prof);
     var data = { radius: radius, errors: {} };
+    if (!prof.open) return Promise.resolve({ verdict: computeVerdict(input, data, prof), data: data });
     if (typeof navigator !== 'undefined' && navigator.onLine === false) {
       data.errors.at = 'pas de connexion';
-      return Promise.resolve({ verdict: computeVerdict(input, data), data: data });
+      return Promise.resolve({ verdict: computeVerdict(input, data, prof), data: data });
     }
     function settle(p, key, field) {
       return p.then(function (v) { data[field] = v; }, function (e) { data.errors[key] = errText(e); });
@@ -268,14 +417,13 @@
       settle(queryZonesAround(input.lat, input.lon, radius), 'around', 'zonesAround'),
       settle(queryCommune(input.lat, input.lon), 'commune', 'commune')
     ]).then(function () {
-      var v = computeVerdict(input, data);
-      if (!v.pendingWitness) return { verdict: v, data: data };
-      return queryWitness().then(function (ok) { data.witness = ok; }, function (e) { data.witness = errText(e); })
-        .then(function () { return { verdict: computeVerdict(input, data), data: data }; });
+      data.queried = true;
+      return evaluate(input, data, prof);
     });
   }
 
-  window.NeoCheck = { check: check, computeVerdict: computeVerdict, parseZone: parseZone, fmtRemark: fmtRemark };
+  window.NeoCheck = { check: check, computeVerdict: computeVerdict, parseZone: parseZone, fmtRemark: fmtRemark,
+    profile: profile, evaluate: evaluate, searchRadius: searchRadius, circleWkt: circleWkt };
 
   /* ---------- Interface ---------- */
   var $ = function (id) { return document.getElementById(id); };
@@ -310,10 +458,172 @@
     if (input.mode === 'gps') map.setView(ll, Math.max(map.getZoom(), 14));
   }
 
-  function run(input) {
+  /* ---------- Choix du drone ---------- */
+  var STORE_KEY = 'drone-choice';
+  var catalog = [], currentProfile = DEFAULT_PROFILE, lastInput = null, lastData = null;
+
+  function loadCatalog() {
+    var list = [];
+    try {
+      if (Array.isArray(window.DRONES)) {
+        list = window.DRONES.filter(function (x) {
+          return x && x.id && x.id !== 'other' && typeof x.mass_g === 'number' && x.mass_g > 0 && CLASSES.indexOf(x.cls) >= 0;
+        });
+      }
+    } catch (e) { list = []; }
+    if (!list.some(function (x) { return x.id === DEFAULT_DRONE.id; })) list.unshift(DEFAULT_DRONE);
+    return list;
+  }
+  function findDrone(id) {
+    for (var i = 0; i < catalog.length; i++) if (catalog[i].id === id) return catalog[i];
+    return null;
+  }
+  function readChoice() {
+    try { var c = JSON.parse(localStorage.getItem(STORE_KEY) || 'null'); return c && typeof c === 'object' ? c : null; }
+    catch (e) { return null; }
+  }
+  function saveChoice(c) {
+    try { localStorage.setItem(STORE_KEY, JSON.stringify(c)); } catch (e) { /* stockage indisponible */ }
+  }
+  function validMass(v) {
+    var n = Number(v);
+    return /^\s*\d+\s*$/.test(String(v)) && n >= 1 && n <= 24999 ? n : null;
+  }
+
+  function buildSelect() {
+    var sel = $('drone-select');
+    sel.innerHTML = '';
+    var groups = {}, order = [];
+    catalog.forEach(function (x) {
+      var b = x.brand || 'Autres marques';
+      if (!groups[b]) { groups[b] = document.createElement('optgroup'); groups[b].label = b; order.push(b); }
+      var o = document.createElement('option');
+      o.value = x.id;
+      o.textContent = x.name + ' (' + (x.cls === 'none' ? 'sans classe' : x.cls) + ', ' + x.mass_g + ' g)';
+      groups[b].appendChild(o);
+    });
+    order.forEach(function (b) { sel.appendChild(groups[b]); });
+    var other = document.createElement('option');
+    other.value = 'other';
+    other.textContent = 'Autre drone…';
+    sel.appendChild(other);
+  }
+
+  function renderProfile() {
+    var p = currentProfile;
+    $('sub').textContent = p.subtitle;
+    var ul = $('rules-list');
+    ul.innerHTML = '';
+    p.rules.forEach(function (segs) {
+      var li = document.createElement('li');
+      segs.forEach(function (s) {
+        if (typeof s === 'string') li.appendChild(document.createTextNode(s));
+        else { var b = document.createElement('strong'); b.textContent = s.b; li.appendChild(b); }
+      });
+      ul.appendChild(li);
+    });
+    var dji = $('link-dji');
+    if (dji) dji.parentNode.hidden = p.id !== DEFAULT_DRONE.id;
+  }
+
+  // Lit le formulaire ; renvoie false si la saisie « Autre drone » est invalide
+  function applyChoice(save) {
+    var id = $('drone-select').value;
+    var isOther = id === 'other';
+    $('other-fields').hidden = !isOther;
+    var drone, choice;
+    if (isOther) {
+      var mass = validMass($('other-mass').value);
+      $('other-mass').setAttribute('aria-invalid', mass === null ? 'true' : 'false');
+      $('other-error').textContent = mass === null ? 'Masse : nombre entier de 1 à 24 999 g.' : '';
+      var cls = $('other-class').value;
+      if (mass === null) {
+        currentProfile = profile({ id: 'other', cls: cls, mass_g: null });
+        renderProfile();
+        return false;
+      }
+      drone = { id: 'other', cls: cls, mass_g: mass };
+      choice = { id: 'other', cls: cls, mass_g: mass };
+    } else {
+      $('other-error').textContent = '';
+      drone = findDrone(id) || DEFAULT_DRONE;
+      choice = { id: drone.id };
+    }
+    currentProfile = profile(drone);
+    renderProfile();
+    if (save) saveChoice(choice);
+    return true;
+  }
+
+  function restoreChoice() {
+    var c = readChoice();
+    var sel = $('drone-select');
+    sel.value = DEFAULT_DRONE.id;
+    if (c && c.id === 'other' && CLASSES.indexOf(c.cls) >= 0 && validMass(c.mass_g) !== null) {
+      sel.value = 'other';
+      $('other-class').value = c.cls;
+      $('other-mass').value = String(c.mass_g);
+    } else if (c && c.id && findDrone(c.id)) {
+      sel.value = c.id;
+    }
+    applyChoice(false);
+  }
+
+  function onDroneChange() {
+    if (this && this.id === 'drone-select' && this.value === 'other' && !$('other-mass').value) {
+      $('other-class').value = 'none';  // masse laissée vide : à saisir
+    }
+    applyChoice(true);  // saisie invalide : profil invalide (gris), jamais l'ancien profil
+    if (!busy) reevaluate();  // sinon run() réévaluera à la fin
+  }
+
+  // Nouveau verdict pour le drone choisi, sans requête si les données suffisent
+  function reevaluate() {
+    if (!lastInput) return;
+    var prof = currentProfile, input = lastInput;
+    var reusable = lastData && lastData.queried && !lastData.errors.at && lastData.radius >= searchRadius(input, prof);
+    if (!reusable || !prof.open) { run(input, true); return; }
+    if (lastData.witness !== 'ok') lastData.witness = undefined;  // contrôle de cohérence à retenter
+    busy = true;
+    var id = ++reqSeq;
+    $('btn-locate').disabled = true;
+    evaluate(input, lastData, prof).then(function (res) {
+      if (id === reqSeq) render(res, prof);
+    }).catch(function (e) {
+      if (id === reqSeq) setVerdict('grey', 'Impossible de vérifier', 'Erreur inattendue : ' + errText(e));
+    }).finally(function () {
+      if (id !== reqSeq) return;
+      busy = false;
+      $('btn-locate').disabled = false;
+      if (prof !== currentProfile) reevaluate();
+    });
+  }
+
+  function render(res, prof) {
+    var v = res.verdict, d = res.data;
+    setVerdict(v.color, v.title, v.detail);
+    if (!prof.open) {
+      ['f-commune', 'f-zone', 'f-near'].forEach(function (k) { $(k).textContent = prof.invalid ? 'non vérifié (masse à saisir)' : 'non vérifié (hors catégorie Ouverte)'; });
+    } else {
+      $('f-commune').textContent = d.errors.commune ? 'inconnue (' + d.errors.commune + ')'
+        : d.commune ? d.commune.nom_officiel + ' (' + d.commune.code_insee + ')' : 'hors commune française';
+      $('f-zone').textContent = d.errors.at ? 'erreur : ' + d.errors.at : describe(d.zonesAt, prof);
+      $('f-near').textContent = d.errors.around ? 'erreur : ' + d.errors.around
+        : 'rayon ' + d.radius + ' m : ' + describeSet(d.zonesAround);
+    }
+    $('f-time').textContent = new Date().toLocaleString('fr-FR');
+    var ul = $('warnings');
+    ul.innerHTML = '';
+    v.warnings.forEach(function (t) { var li = document.createElement('li'); li.textContent = t; ul.appendChild(li); });
+    if (circle && d.radius) circle.setRadius(d.radius);
+  }
+
+  function run(input, keepView) {
     if (busy) { ignored(); return; }
     busy = true;
     var id = ++reqSeq;
+    var prof = currentProfile;
+    lastInput = input; lastData = null;
     setStatus('');
     $('gps-progress').textContent = '';
     $('btn-locate').disabled = true;
@@ -324,33 +634,26 @@
     ['f-commune', 'f-zone', 'f-near', 'f-time'].forEach(function (id) { $(id).textContent = '…'; });
     $('warnings').innerHTML = '';
     $('link-gp').href = geoportailLink(input.lat, input.lon);
-    showPoint(input, Math.min(MAX_RADIUS, Math.max(MIN_RADIUS, input.accuracy || 0)));
+    showPoint(keepView ? { lat: input.lat, lon: input.lon, mode: 'keep' } : input, searchRadius(input, prof));
 
-    check(input).then(function (res) {
+    check(input, prof).then(function (res) {
       if (id !== reqSeq) return;  // résultat d'une demande périmée
-      var v = res.verdict, d = res.data;
-      setVerdict(v.color, v.title, v.detail);
-      $('f-commune').textContent = d.errors.commune ? 'inconnue (' + d.errors.commune + ')'
-        : d.commune ? d.commune.nom_officiel + ' (' + d.commune.code_insee + ')' : 'hors commune française';
-      $('f-zone').textContent = d.errors.at ? 'erreur : ' + d.errors.at : describe(d.zonesAt);
-      $('f-near').textContent = d.errors.around ? 'erreur : ' + d.errors.around
-        : 'rayon ' + d.radius + ' m : ' + describeSet(d.zonesAround);
-      $('f-time').textContent = new Date().toLocaleString('fr-FR');
-      var ul = $('warnings');
-      v.warnings.forEach(function (t) { var li = document.createElement('li'); li.textContent = t; ul.appendChild(li); });
+      lastData = res.data;
+      render(res, prof);
     }).catch(function (e) {
       if (id === reqSeq) setVerdict('grey', 'Impossible de vérifier', 'Erreur inattendue : ' + errText(e));
     }).finally(function () {
       if (id !== reqSeq) return;
       busy = false;
       $('btn-locate').disabled = false;
+      if (prof !== currentProfile) reevaluate();  // drone changé pendant la vérification
     });
   }
 
-  function describe(list) {
+  function describe(list, prof) {
     if (!list || !list.length) return 'aucune restriction permanente';
     return list.map(function (p) {
-      return (p.limite || 'Notification > 900 g') + (p.remarque ? ' — ' + fmtRemark(p.remarque) : '');
+      return (p.limite || 'Notification > 900 g') + (p.remarque ? ' — ' + fmtRemark(p.remarque, prof) : '');
     }).join(' | ');
   }
   function describeSet(list) {
@@ -363,6 +666,7 @@
   // Géolocalisation : on suit la position jusqu'à 10 s pour obtenir la meilleure précision
   function locate() {
     if (busy) { ignored(); return; }
+    lastInput = null; lastData = null;  // l'ancien point n'est plus la référence
     if (!('geolocation' in navigator)) {
       setVerdict('grey', 'Impossible de vérifier', 'Ce navigateur ne fournit pas la géolocalisation. Choisissez le point sur la carte.');
       return;
@@ -441,6 +745,12 @@
   }
 
   document.addEventListener('DOMContentLoaded', function () {
+    catalog = loadCatalog();
+    buildSelect();
+    restoreChoice();
+    $('drone-select').addEventListener('change', onDroneChange);
+    $('other-class').addEventListener('change', onDroneChange);
+    $('other-mass').addEventListener('change', onDroneChange);
     $('btn-locate').addEventListener('click', locate);
     $('coord-form').addEventListener('submit', function (ev) {
       ev.preventDefault();

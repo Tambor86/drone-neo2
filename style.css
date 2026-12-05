@@ -85,3 +85,19 @@ main { padding: 14px 14px 40px; max-width: 720px; margin: 0 auto; }
 .coord-row button { font-size: 1.05rem; font-weight: 700; padding: 10px 14px; border: 0; border-radius: 10px; background: var(--navy); color: #fff; }
 .status { min-height: 1.3em; margin: 4px 0 10px; font-weight: 700; color: var(--navy); }
 .status:empty { margin: 0; min-height: 0; }
+
+/* Choix du drone */
+.drone-pick { margin-top: 8px; }
+.drone-pick label { display: block; font-size: .85rem; font-weight: 700; margin-bottom: 3px; }
+.drone-pick select, .drone-pick input {
+  width: 100%; min-width: 0; min-height: 44px; font-size: 1rem; padding: 8px 10px;
+  border: 2px solid #9fb3cf; border-radius: 10px; background: #fff; color: var(--ink);
+}
+.other-fields { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 8px; }
+.other-fields[hidden] { display: none; }
+.of-field { flex: 1 1 200px; min-width: 0; }
+.of-field:last-of-type { flex: 0 0 92px; }
+#other-class { padding-left: 6px; padding-right: 2px; font-size: .95rem; }
+.drone-pick input[aria-invalid="true"] { border-color: #ff8a8a; }
+.other-error { flex-basis: 100%; margin: 0; font-size: .88rem; font-weight: 700; color: #ffd0d0; }
+.other-error:empty { display: none; }
