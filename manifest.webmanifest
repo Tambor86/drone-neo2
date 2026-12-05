@@ -1,6 +1,6 @@
 {
-  "name": "Neo 2 : puis-je voler ici ?",
-  "short_name": "Neo 2 vol",
+  "name": "Drone : puis-je voler ici ?",
+  "short_name": "Vol drone",
   "lang": "fr",
   "start_url": "./",
   "scope": "./",

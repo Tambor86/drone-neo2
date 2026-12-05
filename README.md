@@ -1,4 +1,4 @@
-# Puis-je voler ici ?
+# Drone : puis-je voler ici ?
 
 Application web statique (HTML/CSS/JS, aucun backend) qui indique si **votre drone de loisir**
 peut voler à la position GPS du téléphone ou en un point choisi sur la carte, en France.
