@@ -1,0 +1,11 @@
+{
+  "name": "Neo 2 : puis-je voler ici ?",
+  "short_name": "Neo 2 vol",
+  "lang": "fr",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#ffffff",
+  "theme_color": "#0b2545",
+  "icons": [{ "src": "icon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any" }]
+}

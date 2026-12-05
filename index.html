@@ -1,0 +1,112 @@
+<!doctype html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>Neo 2 — Puis-je voler ici ?</title>
+  <meta name="description" content="Vérifie si un DJI Neo 2 (classe C0) peut voler à votre position, d'après la carte DGAC/IGN des restrictions pour drones de loisir.">
+  <meta name="theme-color" content="#0b2545">
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="icon" href="icon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css"
+        integrity="sha256-p4NxAoJBhIIN+hmNHrzRCf9tD/miZyoHS5obTRR9BMY=" crossorigin="">
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <header class="top">
+    <h1>Neo 2 : puis-je voler ici ?</h1>
+    <p class="sub">DJI Neo 2 · classe C0 · catégorie Ouverte A1 · France</p>
+  </header>
+
+  <p class="disclaimer" role="note">
+    <strong>Outil d'aide uniquement.</strong> Il ne remplace pas la vérification officielle
+    (Géoportail, SIA) ni votre responsabilité de télépilote.
+  </p>
+
+  <main>
+    <button id="btn-locate" class="btn-main" type="button">Où suis-je ?</button>
+    <p class="hint">ou touchez la carte plus bas, ou saisissez des coordonnées, pour préparer un vol ailleurs</p>
+    <form id="coord-form" class="coord-form" autocomplete="off">
+      <label for="coord-input">Coordonnées « lat, lon »</label>
+      <div class="coord-row">
+        <input id="coord-input" type="text" inputmode="decimal" placeholder="46.30, 0.90" aria-describedby="status">
+        <button type="submit">Vérifier</button>
+      </div>
+    </form>
+    <p id="status" class="status" role="status"></p>
+    <p id="gps-progress" class="status" aria-live="off"></p>
+
+    <section id="verdict" class="verdict v-idle" aria-live="polite">
+      <div class="v-title" id="v-title">Pas encore vérifié</div>
+      <div class="v-detail" id="v-detail">Appuyez sur « Où suis-je ? » ou choisissez un point sur la carte.</div>
+    </section>
+
+    <section id="facts" class="facts" hidden>
+      <dl>
+        <dt>Position</dt><dd id="f-pos">—</dd>
+        <dt>Précision</dt><dd id="f-acc">—</dd>
+        <dt>Commune</dt><dd id="f-commune">—</dd>
+        <dt>Zone au point</dt><dd id="f-zone">—</dd>
+        <dt>Autour</dt><dd id="f-near">—</dd>
+        <dt>Vérifié à</dt><dd id="f-time">—</dd>
+      </dl>
+      <ul id="warnings" class="warnings"></ul>
+    </section>
+
+    <section class="map-wrap">
+      <div id="map" aria-label="Carte : touchez pour vérifier un point"></div>
+      <label class="layer-toggle"><input type="checkbox" id="chk-layer" checked> Afficher les restrictions drones</label>
+      <img class="legend" src="https://data.geopf.fr/annexes/ressources/legendes/TRANSPORTS.DRONES.RESTRICTIONS-legend.png"
+           alt="Légende : rouge vol interdit ; orange à jaune hauteur maximale 30, 50, 60 ou 100 m ; hachures notification pour plus de 900 g ; tout vol interdit au-dessus de 120 m." loading="lazy">
+    </section>
+
+    <section class="card">
+      <h2>Règles toujours applicables au Neo 2</h2>
+      <ul class="rules">
+        <li><strong>Hauteur max 120 m</strong> au-dessus du sol, même hors zone (moins si la carte l'indique).</li>
+        <li><strong>Classe C0</strong> (151 g, 160 g avec l'émetteur-récepteur numérique) : catégorie Ouverte, sous-catégorie <strong>A1</strong>.</li>
+        <li><strong>Survol de personnes toléré, jamais de rassemblement</strong> (foule, marché, concert, plage bondée…).</li>
+        <li><strong>Enregistrement exploitant obligatoire</strong> (caméra) sur AlphaTango ; numéro d'exploitant collé sur le drone, lisible.</li>
+        <li><strong>Formation : à vérifier.</strong> Service-Public la dit non obligatoire pour un C0, la page DGAC exige l'examen A1/A3 en ligne (gratuit, sur AlphaTango) : passez-le par sécurité.</li>
+        <li><strong>Âge : 14 ans minimum</strong> (DGAC, Service-Public). Service-Public cite une exception si l'on est accompagné d'un télépilote de 16 ans ou plus : à vérifier.</li>
+        <li><strong>Toujours à vue</strong>, sans jumelles ni uniquement l'écran ; pas de pilotage depuis un véhicule en mouvement.</li>
+        <li><strong>Pas de vol de nuit</strong>, même avec des feux (dérogation préfectorale seulement, demandée 30 jours avant).</li>
+        <li><strong>Espace public en agglomération : interdit.</strong> Dans votre jardin (espace privé, sans public), possible avec l'accord du propriétaire, à hauteur et vitesse adaptées, sauf à proximité d'un aérodrome ou héliport : vérifiez sur Géoportail.</li>
+        <li><strong>Vie privée</strong> : prévenir les personnes filmées ; pas de diffusion d'images identifiantes sans accord.</li>
+      </ul>
+    </section>
+
+    <section class="card warn-card">
+      <h2>Ce que l'app ne peut PAS vérifier</h2>
+      <ul class="rules">
+        <li><strong>Zones temporaires (ZRT, ZIT, NOTAM)</strong> : événements, visites officielles, feux de forêt, exercices militaires. À consulter sur le site du SIA avant chaque vol.</li>
+        <li><strong>Rassemblements de personnes</strong> autour de vous.</li>
+        <li><strong>Propriétés privées</strong> et accord du propriétaire.</li>
+        <li><strong>Nuit</strong> : vérifiez l'heure du coucher du soleil.</li>
+        <li><strong>Parcs nationaux, réserves naturelles, zones de nidification</strong> : interdictions souvent absentes de la carte.</li>
+        <li><strong>Arrêtés préfectoraux ou municipaux</strong> locaux.</li>
+        <li><strong>Héliports privés / hôpitaux</strong> non représentés.</li>
+        <li><strong>Limites d'agglomération</strong> : indicatives sur la carte (ce sont les panneaux d'entrée/sortie qui comptent).</li>
+      </ul>
+    </section>
+
+    <section class="card">
+      <h2>Sources officielles</h2>
+      <ul class="links">
+        <li><a id="link-gp" href="https://www.geoportail.gouv.fr/donnees/restrictions-uas-categorie-ouverte-et-aeromodelisme" target="_blank" rel="noopener">Géoportail : carte des restrictions UAS (à ce point)</a></li>
+        <li><a href="https://www.sia.aviation-civile.gouv.fr/" target="_blank" rel="noopener">SIA : zones et restrictions temporaires (NOTAM, ZRT)</a></li>
+        <li><a href="https://www.ecologie.gouv.fr/politiques-publiques/exploitation-drones-categorie-ouverte" target="_blank" rel="noopener">DGAC : exploitation en catégorie Ouverte</a></li>
+        <li><a href="https://www.service-public.gouv.fr/particuliers/vosdroits/F35675" target="_blank" rel="noopener">Service-Public : règles de pilotage d'un drone</a></li>
+        <li><a href="https://alphatango.aviation-civile.gouv.fr/" target="_blank" rel="noopener">AlphaTango : enregistrement exploitant et formation</a></li>
+        <li><a href="https://www.dji.com/fr/neo-2/specs" target="_blank" rel="noopener">DJI : caractéristiques du Neo 2</a></li>
+      </ul>
+      <p class="small">Données : « Restrictions UAS catégorie Ouverte et Aéromodélisme », DGAC / IGN, service WFS data.geopf.fr.
+        La carte ne couvre pas les interdictions temporaires et n'engage pas la responsabilité de ses producteurs.</p>
+    </section>
+  </main>
+
+  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"
+          integrity="sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo=" crossorigin=""></script>
+  <script src="app.js"></script>
+</body>
+</html>
